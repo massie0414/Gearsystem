@@ -22,6 +22,7 @@
 
 #include <math.h>
 #include <cmath>
+#include <cfloat>
 #include "imgui.h"
 #include "gearsystem.h"
 #include "gui_debug_constants.h"
@@ -38,6 +39,7 @@ static ImVec4 color_222_to_float(u8 color);
 static void draw_context_menu_sprites(int index);
 static void draw_context_menu_background(void);
 static void draw_context_menu_tiles(void);
+static void draw_sg1000_registers(Video* video);
 
 void gui_debug_window_vram_nametable(void)
 {
@@ -794,33 +796,175 @@ void gui_debug_window_vram_palettes(void)
 
 void gui_debug_window_vram_regs(void)
 {
+    Video* video = emu_get_core()->GetVideo();
+    bool isSG1000 = emu_get_core()->GetCartridge()->IsSG1000();
+
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
-    ImGui::SetNextWindowPos(ImVec2(648, 500), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(306, 240), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(isSG1000 ? ImVec2(40, 40) : ImVec2(648, 500), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(isSG1000 ? ImVec2(660, 640) : ImVec2(306, 240), ImGuiCond_FirstUseEver);
+    // Also accommodate layouts saved with the old, narrow register window.
+    if (isSG1000)
+        ImGui::SetNextWindowSizeConstraints(ImVec2(620, 440), ImVec2(FLT_MAX, FLT_MAX));
 
     ImGui::Begin("VDP Registers", &config_debug.show_video_regs);
 
     ImGui::PushFont(gui_default_font);
 
-    Video* video = emu_get_core()->GetVideo();
     u8* regs = video->GetRegisters();
 
-    const char* reg_desc[] = {"CONTROL 1     ", "CONTROL 2     ", "NAME TABLE    ", "COLOR TABLE   ", "PATTERN TABLE ", "SPRITE ATTR   ", "SPRITE PATTERN", "BACKDROP COLOR", "H SCROLL      ", "V SCROLL      ", "V INTERRUPT   "};
-
-    ImGui::TextColored(green, "VDP REGISTERS:");
-
-    for (int i = 0; i < 11; i++)
+    if (isSG1000)
+        draw_sg1000_registers(video);
+    else
     {
-        ImGui::TextColored(cyan, " REG $%01X ", i); ImGui::SameLine();
-        ImGui::TextColored(violet, "%s ", reg_desc[i]); ImGui::SameLine();
-        ImGui::Text("$%02X  ", regs[i]); ImGui::SameLine(0, 0);
-        ImGui::TextColored(gray, "(" BYTE_TO_BINARY_PATTERN_SPACED ")", BYTE_TO_BINARY(regs[i]));
+        const char* reg_desc[] = {"CONTROL 1     ", "CONTROL 2     ", "NAME TABLE    ", "COLOR TABLE   ", "PATTERN TABLE ", "SPRITE ATTR   ", "SPRITE PATTERN", "BACKDROP COLOR", "H SCROLL      ", "V SCROLL      ", "V INTERRUPT   "};
+
+        ImGui::TextColored(green, "VDP REGISTERS:");
+
+        for (int i = 0; i < 11; i++)
+        {
+            ImGui::TextColored(cyan, " REG $%01X ", i); ImGui::SameLine();
+            ImGui::TextColored(violet, "%s ", reg_desc[i]); ImGui::SameLine();
+            ImGui::Text("$%02X  ", regs[i]); ImGui::SameLine(0, 0);
+            ImGui::TextColored(gray, "(" BYTE_TO_BINARY_PATTERN_SPACED ")", BYTE_TO_BINARY(regs[i]));
+        }
     }
 
     ImGui::PopFont();
 
     ImGui::End();
     ImGui::PopStyleVar();
+}
+
+static void draw_vdp_register_field(const u8* regs, int reg, int high, int low,
+    const char* meaning, const char* setting)
+{
+    char bits[9];
+    int length = 0;
+    for (int bit = high; bit >= low; bit--)
+        bits[length++] = IsSetBit(regs[reg], bit) ? '1' : '0';
+    bits[length] = '\0';
+
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn(); ImGui::TextColored(cyan, "R%d", reg);
+    ImGui::TableNextColumn();
+    if (high == low)
+        ImGui::Text("%d", low);
+    else
+        ImGui::Text("%d-%d", high, low);
+    ImGui::TableNextColumn(); ImGui::TextUnformatted(bits);
+    ImGui::TableNextColumn(); ImGui::TextUnformatted(meaning);
+    ImGui::TableNextColumn(); ImGui::TextWrapped("%s", setting);
+}
+
+static void draw_sg1000_registers(Video* video)
+{
+    const u8* regs = video->GetRegisters();
+    // Use TI's M1/M2/M3 names, with bit 7 as the MSB. SMS documentation
+    // commonly swaps the names M2 and M3.
+    bool m1 = IsSetBit(regs[1], 4);
+    bool m2 = IsSetBit(regs[1], 3);
+    bool m3 = IsSetBit(regs[0], 1);
+    bool mixed_mode = (int)m1 + (int)m2 + (int)m3 > 1;
+    int mode = video->GetTMS9918Mode();
+    const char* mode_names[] = { "Graphics I", "Text", "Graphics II", "Multicolor", "SMS Mode 4" };
+    const char* mode_name = (mode >= 0 && mode < 5) ? mode_names[mode] : "Unknown";
+
+    ImGui::TextColored(green, "SG-1000 / TMS9918 VDP");
+    ImGui::TextColored(cyan, "Current mode: %s", mixed_mode ? "Mixed / undocumented" : mode_name);
+    if (mixed_mode)
+        ImGui::TextWrapped("Multiple mode bits are set. Gearsystem renders as %s.", mode_name);
+    else if (mode == 0)
+        ImGui::TextWrapped("32 x 24 tiles; two colors per group of 8 patterns.");
+    else if (mode == 1)
+        ImGui::TextWrapped("40 x 24 characters, 6 x 8 pixels each; two text colors.");
+    else if (mode == 2)
+        ImGui::TextWrapped("32 x 24 tiles; two colors per 8-pixel pattern row.");
+    else if (mode == 3)
+        ImGui::TextWrapped("64 x 48 color blocks, 4 x 4 pixels each.");
+    ImGui::Text("Mode bits: M1=%d  M2=%d  M3=%d", m1, m2, m3);
+    ImGui::TextDisabled("Bit 7 = most significant bit; bit 0 = least significant bit.");
+    ImGui::Spacing();
+
+    if (ImGui::CollapsingHeader("Control bits (R0 / R1)", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        ImGui::Text("R0 = $%02X    R1 = $%02X", regs[0], regs[1]);
+        if (ImGui::BeginTable("sg1000_control_bits", 5, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg))
+        {
+            ImGui::TableSetupColumn("Register", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Bit(s)", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Meaning", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Current setting", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableHeadersRow();
+
+            draw_vdp_register_field(regs, 0, 7, 2, "Reserved", "Unused on SG-1000");
+            draw_vdp_register_field(regs, 0, 1, 1, "Graphics II select (M3)", m3 ? "ON" : "OFF");
+            draw_vdp_register_field(regs, 0, 0, 0, "External video input", IsSetBit(regs[0], 0) ? "ON (not emulated)" : "OFF");
+            draw_vdp_register_field(regs, 1, 7, 7, "VRAM addressing", IsSetBit(regs[1], 7) ? "16 KB" : "4 KB");
+            draw_vdp_register_field(regs, 1, 6, 6, "Display", IsSetBit(regs[1], 6) ? "ON" : "OFF (blanked)");
+            draw_vdp_register_field(regs, 1, 5, 5, "Frame interrupt", IsSetBit(regs[1], 5) ? "Enabled" : "Disabled");
+            draw_vdp_register_field(regs, 1, 4, 4, "Text select (M1)", m1 ? "ON" : "OFF");
+            draw_vdp_register_field(regs, 1, 3, 3, "Multicolor select (M2)", m2 ? "ON" : "OFF");
+            draw_vdp_register_field(regs, 1, 2, 2, "Reserved", "Unused on SG-1000");
+            draw_vdp_register_field(regs, 1, 1, 1, "Sprite size", IsSetBit(regs[1], 1) ? "16 x 16 pixels" : "8 x 8 pixels");
+            draw_vdp_register_field(regs, 1, 0, 0, "Sprite magnification", IsSetBit(regs[1], 0) ? "2x (double size)" : "1x (normal size)");
+            ImGui::EndTable();
+        }
+    }
+
+    if (ImGui::CollapsingHeader("Table addresses and colors (R2 - R7)", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        if (ImGui::BeginTable("sg1000_table_bits", 5, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg))
+        {
+            ImGui::TableSetupColumn("Register", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Bit(s)", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Meaning", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Current setting", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableHeadersRow();
+
+            char setting[64];
+            snprintf(setting, sizeof(setting), "VRAM $%04X", (regs[2] & 0x0F) << 10);
+            draw_vdp_register_field(regs, 2, 3, 0, "Name table", setting);
+            snprintf(setting, sizeof(setting), "VRAM $%04X", mode == 2 ? (regs[3] & 0x80) << 6 : regs[3] << 6);
+            draw_vdp_register_field(regs, 3, 7, mode == 2 ? 7 : 0, "Color table", (mode == 1 || mode == 3) ? "Unused in this mode" : setting);
+            if (mode == 2)
+            {
+                snprintf(setting, sizeof(setting), "$%04X", ((regs[3] & 0x7F) << 6) | 0x3F);
+                draw_vdp_register_field(regs, 3, 6, 0, "Color address mask", setting);
+            }
+            snprintf(setting, sizeof(setting), "VRAM $%04X", (regs[4] & ((mode == 2 || mode == 3) ? 0x04 : 0x07)) << 11);
+            draw_vdp_register_field(regs, 4, 2, (mode == 2 || mode == 3) ? 2 : 0, "Pattern table", setting);
+            if (mode == 2)
+            {
+                snprintf(setting, sizeof(setting), "$%04X", ((regs[4] & 0x03) << 11) | 0x7FF);
+                draw_vdp_register_field(regs, 4, 1, 0, "Pattern address mask", setting);
+            }
+            snprintf(setting, sizeof(setting), "VRAM $%04X", (regs[5] & 0x7F) << 7);
+            draw_vdp_register_field(regs, 5, 6, 0, "Sprite attributes", setting);
+            snprintf(setting, sizeof(setting), "VRAM $%04X", (regs[6] & 0x07) << 11);
+            draw_vdp_register_field(regs, 6, 2, 0, "Sprite patterns", setting);
+
+            const char* color_names[] = { "Transparent", "Black", "Medium green", "Light green", "Dark blue", "Light blue", "Dark red", "Cyan", "Medium red", "Light red", "Dark yellow", "Light yellow", "Dark green", "Magenta", "Gray", "White" };
+            int fg = (regs[7] >> 4) & 0x0F;
+            int bg = regs[7] & 0x0F;
+            snprintf(setting, sizeof(setting), "$%X %s", fg, color_names[fg]);
+            draw_vdp_register_field(regs, 7, 7, 4, "Text foreground", mode == 1 ? setting : "Unused in this mode");
+            snprintf(setting, sizeof(setting), "$%X %s", bg, bg == 0 ? "Black (transparent)" : color_names[bg]);
+            draw_vdp_register_field(regs, 7, 3, 0, "Backdrop / text background", setting);
+            ImGui::EndTable();
+        }
+        ImGui::TextDisabled("R2[7:4], R4[7:3], R5[7], R6[7:3]: unused.");
+        if (mode == 3)
+            ImGui::TextDisabled("Multicolor: Gearsystem ignores R4[1:0] for the pattern base.");
+        ImGui::TextDisabled("R8 - R10 (scroll / line interrupt): not present on SG-1000.");
+    }
+
+    if (ImGui::CollapsingHeader("Raw register values"))
+    {
+        for (int i = 0; i < 8; i++)
+            ImGui::Text("R%d  $%02X  (" BYTE_TO_BINARY_PATTERN_SPACED ")", i, regs[i], BYTE_TO_BINARY(regs[i]));
+    }
 }
 
 static ImVec4 color_444_to_float(u16 color)
