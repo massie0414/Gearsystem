@@ -195,7 +195,7 @@ Install with `npx skills add drhelius/gearsystem`. See the [skills README](skill
 - Download the latest SDL3 VC development libraries from [SDL3 Releases](https://github.com/libsdl-org/SDL/releases) (the file named `SDL3-devel-x.y.z-VC.zip`).
 - Extract the archive and rename the resulting folder (e.g. `SDL3-x.y.z`) to `SDL3`.
 - Place the `SDL3` folder inside `platforms/windows/dependencies/` so that the include path is `platforms/windows/dependencies/SDL3/include/SDL3/`.
-- Open [`Gearsystem.sln`](Gearsystem.sln) in the repository root, select **Debug** or **Release** and **x64** or **ARM64**, then build. The existing `platforms/windows/Gearsystem.sln` opens the same project.
+- Open [`Gearsystem.sln`](Gearsystem.sln) in the repository root, select **Debug** or **Release** and **x64** or **ARM64**, then build.
 - The executable is generated in `platforms/windows/debug/` or `platforms/windows/release/`. The build copies the matching `SDL3.dll`, `gamecontrollerdb.txt`, and shaders beside it, so it can be started directly or with F5. Each configuration's output folder is shared by x64 and ARM64; use the executable and DLL from the most recent build together.
 
 From a **Developer PowerShell for VS 2026** prompt in the repository root:

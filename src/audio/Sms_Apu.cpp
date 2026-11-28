@@ -131,12 +131,9 @@ inline void Sms_Noise::reset(bool ti_chip)
 
 void Sms_Noise::run( blip_time_t time, blip_time_t end_time )
 {
-	int amp = (shifter & 1) ? 0 : volume;
-
-	if (!ti)
-	{
-		amp *= 2;
-	}
+	// Use the same chip-specific amplitude for edges and run boundaries.
+	int const amplitude = ti ? volume : volume * 2;
+	int amp = (shifter & 1) ? 0 : amplitude;
 
 	{
 		int delta = amp - last_amp;
@@ -165,7 +162,7 @@ void Sms_Noise::run( blip_time_t time, blip_time_t end_time )
 		Blip_Buffer* const output_ = this->output;
 		Blip_Buffer* const dbg_buf = this->debug_buf;
 		unsigned shifter_ = this->shifter;
-		int delta = (shifter_ & 1) ? (-volume * 2) : (volume * 2);
+		int delta = (shifter_ & 1) ? -amplitude : amplitude;
 		int period_ = *this->period * 2;
 		if ( !period_ )
 			period_ = 16;
@@ -176,7 +173,7 @@ void Sms_Noise::run( blip_time_t time, blip_time_t end_time )
 			shifter_ = (feedback & (unsigned)(-(int)(shifter_ & 1))) ^ (shifter_ >> 1);
 			if ( changed & 2 ) // true if bits 0 and 1 differ
 			{
-				amp = (shifter_ & 1) ? 0 : volume * 2;
+				amp = (shifter_ & 1) ? 0 : amplitude;
 				delta = -delta;
 				synth.offset_inline( time, delta, output_ );
 				if ( dbg_buf )
@@ -189,7 +186,7 @@ void Sms_Noise::run( blip_time_t time, blip_time_t end_time )
 		while ( time < end_time );
 		
 		this->shifter = shifter_;
-		this->last_amp = (shifter_ & 1) ? 0 : volume * 2;
+		this->last_amp = (shifter_ & 1) ? 0 : amplitude;
 		this->debug_last_amp = this->last_amp;
 	}
 	delay = time - end_time;
