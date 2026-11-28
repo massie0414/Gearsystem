@@ -134,6 +134,13 @@ public:
     bool Halted();
     void SetTraceLogger(TraceLogger* pTraceLogger);
     void SetProfiler(Profiler* pProfiler);
+    struct CpuUsageCounters
+    {
+        u64 total_cycles;
+        u64 halt_cycles;
+        u64 generation;
+    };
+    const CpuUsageCounters& GetCpuUsageCounters() const;
 
 private:
     typedef void (Processor::*OPCmemberptr) (void);
@@ -151,6 +158,7 @@ private:
     Memory* m_pMemory;
     TraceLogger* m_pTraceLogger;
     Profiler* m_pProfiler;
+    CpuUsageCounters m_cpu_usage;
     SixteenBitRegister AF;
     SixteenBitRegister BC;
     SixteenBitRegister DE;
@@ -220,6 +228,7 @@ private:
     void ExecuteOPCode();
     void ExecuteInputLastCycle();
     void LeaveHalt();
+    void ResetCpuUsage();
     void ClearAllFlags();
     void ToggleZeroFlagFromResult(u16 result);
     void ToggleSignFlagFromResult(u8 result);

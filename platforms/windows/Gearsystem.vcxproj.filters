@@ -76,6 +76,9 @@
     <ClCompile Include="..\shared\desktop\gui_debug_profiler.cpp">
       <Filter>desktop</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\desktop\gui_debug_cpu_usage.cpp">
+      <Filter>desktop</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\desktop\trace_logger_formatter.cpp">
       <Filter>desktop</Filter>
     </ClCompile>
@@ -391,6 +394,9 @@
       <Filter>desktop</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\desktop\gui_debug_profiler.h">
+      <Filter>desktop</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\desktop\gui_debug_cpu_usage.h">
       <Filter>desktop</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\desktop\trace_logger_formatter.h">

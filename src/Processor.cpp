@@ -36,6 +36,7 @@ Processor::Processor(Memory* pMemory)
     InitPointer(m_pIOPorts);
     InitPointer(m_pTraceLogger);
     InitPointer(m_pProfiler);
+    m_cpu_usage = {};
     InitOPCodeTable();
     m_bIFF1 = false;
     m_bIFF2 = false;
@@ -111,6 +112,7 @@ void Processor::Init()
 
 void Processor::Reset(bool cycleAccurateHalt)
 {
+    ResetCpuUsage();
     m_bIFF1 = false;
     m_bIFF2 = false;
     m_bHalt = false;
@@ -195,6 +197,7 @@ u32 Processor::RunFor(u32 tstates)
                 m_debug_next_irq = 2;
                 PushCallStack(pc, 0x0066, pc, 0, 0, true);
                 TraceIRQEvent(pc, 0x0066, 2);
+                m_cpu_usage.total_cycles += m_iTStates;
 #endif
                 DisassembleNextOPCode();
                 return m_iTStates;
@@ -230,6 +233,7 @@ u32 Processor::RunFor(u32 tstates)
                 m_debug_next_irq = 3;
                 PushCallStack(pc, interrupt_vector, pc, m_pMemory->GetBank(interrupt_vector), 0, true);
                 TraceIRQEvent(pc, interrupt_vector, 3);
+                m_cpu_usage.total_cycles += m_iTStates;
 #endif
                 DisassembleNextOPCode();
                 return m_iTStates;
@@ -245,12 +249,20 @@ u32 Processor::RunFor(u32 tstates)
                 IncreaseR();
             m_iTStates = 1;
             executed += 1;
+#if !defined(GS_DISABLE_DISASSEMBLER)
+            m_cpu_usage.total_cycles++;
+            m_cpu_usage.halt_cycles++;
+#endif
             return 1;
         }
 
         if (!m_bInputLastCycle && !m_bHalt)
             TraceInstructionEvent(PC.GetValue());
 
+#if !defined(GS_DISABLE_DISASSEMBLER)
+        // The HALT instruction itself is work; only subsequent wait cycles are idle.
+        bool halted = m_bHalt;
+#endif
         if (m_bInputLastCycle)
             ExecuteInputLastCycle();
         else
@@ -258,6 +270,12 @@ u32 Processor::RunFor(u32 tstates)
         DisassembleNextOPCode();
 
         executed += m_iTStates;
+#if !defined(GS_DISABLE_DISASSEMBLER)
+        u32 usage_cycles = m_iTStates + m_iInjectedTStates;
+        m_cpu_usage.total_cycles += usage_cycles;
+        if (halted)
+            m_cpu_usage.halt_cycles += usage_cycles;
+#endif
 
         if (m_iInjectedTStates > 0)
         {
@@ -371,6 +389,18 @@ void Processor::SetTraceLogger(TraceLogger* pTraceLogger)
 void Processor::SetProfiler(Profiler* pProfiler)
 {
     m_pProfiler = pProfiler;
+}
+
+const Processor::CpuUsageCounters& Processor::GetCpuUsageCounters() const
+{
+    return m_cpu_usage;
+}
+
+void Processor::ResetCpuUsage()
+{
+    m_cpu_usage.total_cycles = 0;
+    m_cpu_usage.halt_cycles = 0;
+    m_cpu_usage.generation++;
 }
 
 void Processor::ProfilerEnter(u16 address, u32 pending_cycles, bool irq)
@@ -1430,6 +1460,8 @@ void Processor::LoadState(std::istream& stream, int version)
     if (version >= 111)
         stream.read(reinterpret_cast<char*> (&m_iHaltCycle), sizeof(m_iHaltCycle));
 
+    // Diagnostic counters are deliberately not part of the save-state format.
+    ResetCpuUsage();
     ResetVBlankWatch();
 }
 

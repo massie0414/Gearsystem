@@ -34,6 +34,7 @@
 #include "gui_debug_video.h"
 #include "gui_debug_trace_logger.h"
 #include "gui_debug_profiler.h"
+#include "gui_debug_cpu_usage.h"
 #include "emu.h"
 #include "config.h"
 
@@ -68,6 +69,7 @@ void gui_debug_reset(void)
     gui_debug_disassembler_reset();
     gui_debug_memory_reset();
     gui_debug_profiler_reset();
+    gui_debug_cpu_usage_reset();
     gui_debug_reset_breakpoints();
     gui_debug_reset_symbols();
 }
@@ -82,6 +84,7 @@ void gui_debug_windows(void)
     gui_debug_update();
     emu_get_core()->GetAudio()->EnablePSGDebug(config_debug.debug && config_debug.show_psg);
     gui_debug_profiler_update();
+    gui_debug_cpu_usage_update();
 
     if (config_debug.debug)
     {
@@ -99,6 +102,8 @@ void gui_debug_windows(void)
             gui_debug_window_symbols();
         if (config_debug.show_profiler)
             gui_debug_window_profiler();
+        if (config_debug.show_cpu_usage)
+            gui_debug_window_cpu_usage();
         if (config_debug.show_psg)
             gui_debug_window_psg();
         if (config_debug.show_ym2413)
